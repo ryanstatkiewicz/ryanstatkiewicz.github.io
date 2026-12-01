@@ -9,7 +9,16 @@ const lines = [
     "HEK293T",
     "MCF10A"
 ];
+const cellDescriptions = {
+    "MDA-MB-231": "Breast Cancer Cells",
+    "U87": "Brain Cancer Cells (Glioblastoma)",
+    "HEK293T": "Transformed Human Kidney-Derived Cells",
+    "MCF10A": "Non-Cancerous Breast Epithelial Cells"
+};
 
+function cellLabel(line) {
+    return `${line} - ${cellDescriptions[line] || ""}`;
+}
 const colors = d3.scaleOrdinal()
     .domain(lines)
     .range([
@@ -310,9 +319,9 @@ function legend(root, counts, markers = false) {
             .attr("fill", colors(line));
 
         s.append("span")
-            .text(
-                `${line} (n=${(counts.get(line) || 0).toLocaleString()})`
-            );
+                    .text(
+            `${cellLabel(line)} (n=${(counts.get(line) || 0).toLocaleString()})`
+                    );
     }
 }
 
@@ -441,8 +450,9 @@ function scatter(
                 return;
             }
 
-            tip.textContent =
+           tip.textContent =
                 `${r.cell_line}\n` +
+                `${cellDescriptions[r.cell_line]}\n` +
                 `Field: ${r.field_id.split("/").at(-1)}\n` +
                 `Track: ${r.track_id}\n` +
                 `Frame: ${r.frame_t}\n` +
@@ -567,9 +577,11 @@ function render(fields) {
     // DATASET SUMMARY TABLE
     // =================================================
 
-    const summary = lines.map(line => ({
+   const summary = lines.map(line => ({
 
-        cell_line: line,
+    cell_line: line,
+
+    cell_type: cellDescriptions[line],
 
         fields: fields.filter(
             f => f.line === line
@@ -731,12 +743,10 @@ function render(fields) {
     }
 
 
-    options(lineEl, [
-
-        ["all", "All cell lines"],
-
-        ...lines.map(l => [l, l])
-    ]);
+            options(lineEl, [
+            ["all", "All cell lines"],
+            ...lines.map(l => [l, cellLabel(l)])
+        ]);
 
 
     function fieldsMenu() {
@@ -974,9 +984,8 @@ function render(fields) {
 
             .append("title")
             .text(d =>
-                `${d.cell_line}: ${d.division_events}`
+                `${cellLabel(d.cell_line)}\nDivision Events: ${d.division_events}`
             );
-
 
         // Division count labels
 
