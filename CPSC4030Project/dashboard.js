@@ -16,10 +16,10 @@ const descriptions = {
 const colors = d3.scaleOrdinal()
     .domain(lines)
     .range([
-        "#173F7A",
-        "#A34A00",
-        "#17652A",
-        "#693678"
+        "#991B1B", // MDA-MB-231 - Breast cancer
+        "#C2410C", // U87 - Brain cancer
+        "#1E40AF", // HEK293T - Transformed kidney-derived
+        "#0F766E"  // MCF10A - Non-tumorigenic breast
     ]);
 
 const dashes = d3.scaleOrdinal()
