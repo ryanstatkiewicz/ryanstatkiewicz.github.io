@@ -54,6 +54,7 @@ let xDomain = [0, 1];
 let yDomain = [0, 1];
 
 let maxDuration = 1;
+let durationScaleType = "linear";
 let loadGeneration = 0;
 
 const rateCache = new Map();
@@ -281,6 +282,25 @@ $("#folder").addEventListener("change", event => {
     ));
 });
 
+
+// =====================================================
+// DURATION SCALE TOGGLE
+// =====================================================
+
+$("#duration-scale-toggle").addEventListener("click", function(){
+
+  durationScaleType =
+    durationScaleType === "linear"
+    ? "log"
+    : "linear";
+
+    this.textContent =
+      durationScaleType === "linear"
+      ? "Switch to Logarithmic"
+      : "Switch to Linear";
+
+      update();
+});
 
 // =====================================================
 // GENERAL HELPERS
@@ -1551,9 +1571,12 @@ function drawDivision(stats) {
 
 function drawDuration() {
 
-    const x = d3.scaleLinear()
+    const x = durationScaleType === "log"
+    ? d3.scaleLog()
+      .domain([1,maxDuration])
+    : d3.scaleLinear()
+      .domain([0, maxDuration]);
 
-        .domain([0, maxDuration]);
 
     const y = d3.scaleLinear()
 
@@ -1617,7 +1640,10 @@ function drawDuration() {
 
         const points = [
 
-            { duration: 0, percent: 0 }
+            {
+              duration: durationScaleType === "log" ? 1:0,
+              percent: 0
+            }
 
         ];
 
