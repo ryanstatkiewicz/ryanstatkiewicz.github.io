@@ -1,6 +1,7 @@
 
 // =====================================================
 // CELL BEHAVIOR DASHBOARD
+// CPSC 4030 - USE CASE 1
 // =====================================================
 
 const lines = [
@@ -9,16 +10,18 @@ const lines = [
     "HEK293T",
     "MCF10A"
 ];
+
 const cellDescriptions = {
     "MDA-MB-231": "Breast Cancer Cells",
     "U87": "Brain Cancer Cells (Glioblastoma)",
-    "HEK293T": "Transformed Human Kidney-Derived Cells",
-    "MCF10A": "Non-Cancerous Breast Epithelial Cells"
+    "HEK293T": "Transformed Kidney-Derived Cells",
+    "MCF10A": "Non-Tumorigenic Breast Epithelial Cells"
 };
 
 function cellLabel(line) {
     return `${line} - ${cellDescriptions[line] || ""}`;
 }
+
 const colors = d3.scaleOrdinal()
     .domain(lines)
     .range([
@@ -47,6 +50,12 @@ const required = [
 
 const status = document.querySelector("#status");
 
+const $ = selector => document.querySelector(selector);
+
+const fmt = d3.format(",.0f");
+
+const decimal = d3.format(",.2f");
+
 let generation = 0;
 
 
@@ -54,12 +63,18 @@ let generation = 0;
 // DATA LOADING
 // =====================================================
 
-const num = v =>
-    v == null ||
-    String(v).trim() === "" ||
-    !Number.isFinite(+v)
-        ? null
-        : +v;
+function num(value) {
+
+    if (
+        value == null ||
+        String(value).trim() === "" ||
+        !Number.isFinite(+value)
+    ) {
+        return null;
+    }
+
+    return +value;
+}
 
 
 function parse(text, line, name) {
@@ -67,22 +82,26 @@ function parse(text, line, name) {
     const rows = d3.csvParse(text);
 
     const missing = required.filter(
-        c => !rows.columns.includes(c)
+        column => !rows.columns.includes(column)
     );
 
     if (missing.length) {
+
         throw Error(
             `${name}: missing ${missing.join(", ")}`
         );
+
     }
 
     return {
+
         line,
+
         name,
-        hasCell: rows.columns.includes("cell_id"),
+
+        field_id: `${line}/${name}`,
 
         rows: rows.map(r => ({
-            ...r,
 
             cell_line: line,
 
@@ -90,35 +109,45 @@ function parse(text, line, name) {
 
             frame_t: num(r.frame_t),
 
-            track_id: num(r.track_id),
+            track_id:
+                String(r.track_id ?? "").trim() || null,
+
+            cell_id:
+                String(r.cell_id ?? "").trim() || null,
 
             position_x_t: num(r.position_x_t),
 
             position_y_t: num(r.position_y_t),
 
-            IS_DIVISION:
-                String(r.IS_DIVISION).toLowerCase() === "true"
+            IS_DIVISION: ["true", "1", "yes"].includes(
+                String(r.IS_DIVISION).trim().toLowerCase()
+            )
+
         }))
+
     };
+
 }
 
 
 async function loadRemote() {
 
-    const res = await fetch("data-files.json");
+    const response = await fetch("data-files.json");
 
-    if (!res.ok) {
+    if (!response.ok) {
+
         throw Error(
-            "No data-files.json found. Select your GT folder or generate the manifest."
+            "Unable to load data-files.json."
         );
+
     }
 
-    const paths = await res.json();
+    const paths = await response.json();
 
     if (!Array.isArray(paths) || !paths.length) {
-        throw Error(
-            "The CSV manifest is empty. Select your GT folder or generate the manifest."
-        );
+
+        throw Error("The CSV manifest is empty.");
+
     }
 
     return Promise.all(
@@ -134,24 +163,37 @@ async function loadRemote() {
                 !lines.includes(line) ||
                 parts.length !== 3
             ) {
-                throw Error(`Invalid path: ${path}`);
+
+                throw Error(`Invalid data path: ${path}`);
+
             }
 
-            const r = await fetch(
+            const response = await fetch(
+
                 parts.map(encodeURIComponent).join("/")
+
             );
 
-            if (!r.ok) {
+            if (!response.ok) {
+
                 throw Error(`Cannot load ${path}`);
+
             }
 
             return parse(
-                await r.text(),
+
+                await response.text(),
+
                 line,
+
                 parts[2]
+
             );
+
         })
+
     );
+
 }
 
 
@@ -160,7 +202,8 @@ async function run(loader) {
     const id = ++generation;
 
     status.className = "";
-    status.textContent = "Loading CSV files…";
+
+    status.textContent = "Loading CSV files...";
 
     try {
 
@@ -171,232 +214,395 @@ async function run(loader) {
         for (const line of lines) {
 
             if (!fields.some(f => f.line === line)) {
-                throw Error(`No CSV files for ${line}`);
+
+                throw Error(`No CSV files found for ${line}`);
+
             }
+
         }
 
         render(fields);
 
-        status.textContent = "Data loaded successfully.";
+        status.textContent =
+            `Successfully loaded ${fields.length} microscopy fields.`;
 
-    } catch (e) {
+    } catch (error) {
 
         if (id !== generation) return;
 
         status.className = "error";
-        status.textContent = e.message;
+
+        status.textContent = error.message;
+
+        console.error(error);
+
     }
+
 }
 
 
-// Local folder loading
+$("#folder").addEventListener("change", event => {
 
-document.querySelector("#folder")
-    .addEventListener("change", e => {
+    const files = [...event.target.files].filter(file =>
 
-        const files = [...e.target.files].filter(f =>
-            /\.csv$/i.test(f.name) &&
-            lines.includes(
-                f.webkitRelativePath.split("/").at(-2)
-            )
-        );
+        /^GT_FLD_.*\.csv$/i.test(file.name) &&
 
-        run(() => Promise.all(
+        lines.includes(
 
-            files.map(async f => parse(
-                await f.text(),
-                f.webkitRelativePath.split("/").at(-2),
-                f.name
-            ))
-        ));
-    });
+            file.webkitRelativePath.split("/").at(-2)
+
+        )
+
+    );
+
+    run(() => Promise.all(
+
+        files.map(async file => parse(
+
+            await file.text(),
+
+            file.webkitRelativePath.split("/").at(-2),
+
+            file.name
+
+        ))
+
+    ));
+
+});
 
 
 // =====================================================
-// CHART HELPERS
+// GENERAL HELPERS
 // =====================================================
+
+function trackKey(row) {
+
+    return JSON.stringify([
+        row.field_id,
+        row.track_id
+    ]);
+
+}
+
+
+function validPosition(row) {
+
+    return row.position_x_t !== null &&
+           row.position_y_t !== null;
+
+}
+
+
+function extent(rows, accessor) {
+
+    let [min, max] = d3.extent(rows, accessor);
+
+    if (min === undefined) {
+
+        return [0, 1];
+
+    }
+
+    if (min === max) {
+
+        return [min - 0.5, max + 0.5];
+
+    }
+
+    return [min, max];
+
+}
+
+
+function setText(selector, text) {
+
+    $(selector).textContent = text;
+
+}
+
+
+function options(element, values) {
+
+    element.replaceChildren(
+
+        ...values.map(
+
+            ([value, label]) => new Option(label, value)
+
+        )
+
+    );
+
+}
+
 
 function chart(id, x, y, xLabel, yLabel) {
 
     const W = 640;
+
     const H = 390;
 
-    const m = {
-        top: 20,
-        right: 22,
+    const margin = {
+        top: 25,
+        right: 25,
         bottom: 65,
-        left: 72
+        left: 78
     };
 
-    const w = W - m.left - m.right;
-    const h = H - m.top - m.bottom;
+    const w = W - margin.left - margin.right;
+
+    const h = H - margin.top - margin.bottom;
 
     const root = d3.select(id);
 
     root.selectAll("*").remove();
 
     const svg = root.append("svg")
+
         .attr("viewBox", `0 0 ${W} ${H}`)
+
         .attr("role", "img")
+
         .attr("aria-label", `${yLabel} by ${xLabel}`);
 
     const g = svg.append("g")
+
         .attr(
             "transform",
-            `translate(${m.left},${m.top})`
+            `translate(${margin.left},${margin.top})`
         );
 
     x.range([0, w]);
+
     y.range([h, 0]);
 
     g.append("g")
+
         .attr("transform", `translate(0,${h})`)
+
         .call(d3.axisBottom(x).ticks(6));
 
     g.append("g")
+
         .call(d3.axisLeft(y).ticks(6));
 
     g.append("text")
+
         .attr("class", "axis-label")
+
         .attr("x", w / 2)
-        .attr("y", h + 52)
+
+        .attr("y", h + 50)
+
         .attr("text-anchor", "middle")
+
         .text(xLabel);
 
     g.append("text")
+
         .attr("class", "axis-label")
+
         .attr("transform", "rotate(-90)")
+
         .attr("x", -h / 2)
-        .attr("y", -54)
+
+        .attr("y", -58)
+
         .attr("text-anchor", "middle")
+
         .text(yLabel);
 
     return {
-        root, svg, g, w, h, m, W, H
+        root, svg, g, w, h, margin, W, H
     };
-}
 
-
-function extent(rows, fn) {
-
-    let [a, b] = d3.extent(rows, fn);
-
-    if (a === undefined) {
-        return [0, 1];
-    }
-
-    if (a === b) {
-        return [a - 0.5, b + 0.5];
-    }
-
-    return [a, b];
 }
 
 
 function legend(root, counts, markers = false) {
 
-    const l = root.append("div")
+    const container = root.append("div")
+
         .attr("class", "legend");
 
     for (const line of lines) {
 
-        const s = l.append("span");
+        const item = container.append("span");
 
-        s.append("svg")
+        item.append("svg")
+
             .attr("viewBox", "0 0 16 16")
+
             .append("path")
+
             .attr("transform", "translate(8,8)")
-            .attr(
-                "d",
-                d3.symbol()
-                    .type(
-                        markers
-                            ? symbols(line)
-                            : d3.symbolSquare
-                    )
-                    .size(65)()
+
+            .attr("d", d3.symbol()
+
+                .type(
+                    markers
+                        ? symbols(line)
+                        : d3.symbolSquare
+                )
+
+                .size(65)()
+
             )
+
             .attr("fill", colors(line));
 
-        s.append("span")
-                    .text(
-            `${cellLabel(line)} (n=${(counts.get(line) || 0).toLocaleString()})`
-                    );
+        item.append("span")
+
+            .text(
+
+                `${cellLabel(line)} ` +
+
+                `(n=${fmt(counts.get(line) || 0)})`
+
+            );
+
     }
+
+}
+
+
+function showTooltip(event, text) {
+
+    const tooltip = $("#tooltip");
+
+    tooltip.textContent = text;
+
+    tooltip.hidden = false;
+
+    tooltip.style.left = Math.max(
+
+        0,
+
+        Math.min(
+
+            event.clientX + 12,
+
+            innerWidth - tooltip.offsetWidth - 8
+
+        )
+
+    ) + "px";
+
+    tooltip.style.top = Math.max(
+
+        0,
+
+        Math.min(
+
+            event.clientY + 12,
+
+            innerHeight - tooltip.offsetHeight - 8
+
+        )
+
+    ) + "px";
+
+}
+
+
+function hideTooltip() {
+
+    $("#tooltip").hidden = true;
+
 }
 
 
 // =====================================================
-// SCATTER PLOT AND HOVER TOOLTIPS
+// CELL POSITION SCATTER PLOT
 // =====================================================
 
-function scatter(
-    id,
-    rows,
-    failed = false,
-    reference = rows
-) {
+function scatter(id, rows, reference = rows) {
 
     const x = d3.scaleLinear()
+
         .domain(extent(reference, d => d.position_x_t))
+
         .nice();
 
     const y = d3.scaleLinear()
+
         .domain(
-            extent(reference, d => d.position_y_t)
-                .reverse()
+
+            extent(reference, d => d.position_y_t).reverse()
+
         )
+
         .nice();
 
     const c = chart(
-        id,
-        x,
-        y,
-        "X position",
-        "Y position"
-    );
 
-    const canvas = c.root.insert("canvas", "svg")
-        .attr("width", c.W)
-        .attr("height", c.H)
-        .style("position", "absolute")
-        .style("inset", "0")
-        .style("pointer-events", "none");
+        id,
+
+        x,
+
+        y,
+
+        "X position",
+
+        "Y position"
+
+    );
 
     c.root.style("position", "relative");
 
+    const canvas = c.root.insert("canvas", "svg")
+
+        .attr("width", c.W * 2)
+
+        .attr("height", c.H * 2)
+
+        .style("position", "absolute")
+
+        .style("top", "0")
+
+        .style("left", "0")
+
+        .style("pointer-events", "none");
+
     const ctx = canvas.node().getContext("2d");
 
-    ctx.translate(c.m.left, c.m.top);
+    ctx.scale(2, 2);
+
+    ctx.translate(c.margin.left, c.margin.top);
 
     ctx.beginPath();
+
     ctx.rect(0, 0, c.w, c.h);
+
     ctx.clip();
 
-    ctx.globalAlpha = failed ? 0.15 : 0.85;
+    ctx.globalAlpha = 0.88;
 
     for (const line of lines) {
 
         ctx.fillStyle = colors(line);
 
         const symbol = d3.symbol()
-            .type(
-                failed
-                    ? d3.symbolCircle
-                    : symbols(line)
-            )
-            .size(failed ? 4 : 20)
+
+            .type(symbols(line))
+
+            .size(24)
+
             .context(ctx);
 
-        for (const r of rows) {
+        for (const row of rows) {
 
-            if (r.cell_line !== line) continue;
+            if (row.cell_line !== line) continue;
 
             ctx.save();
 
             ctx.translate(
-                x(r.position_x_t),
-                y(r.position_y_t)
+
+                x(row.position_x_t),
+
+                y(row.position_y_t)
+
             );
 
             ctx.beginPath();
@@ -406,82 +612,104 @@ function scatter(
             ctx.fill();
 
             ctx.restore();
+
         }
+
     }
 
     legend(
+
         c.root,
-        d3.rollup(
-            rows,
-            v => v.length,
-            d => d.cell_line
-        ),
-        !failed
+
+        d3.rollup(rows, v => v.length, d => d.cell_line),
+
+        true
+
     );
 
-    // Tooltips only for the main scatter plot
+    if (!rows.length) {
 
-    if (!failed) {
+        c.g.append("text")
 
-        const tree = d3.quadtree()
-            .x(d => x(d.position_x_t))
-            .y(d => y(d.position_y_t))
-            .addAll(rows);
+            .attr("x", c.w / 2)
 
-        const tip = document.querySelector("#tooltip");
+            .attr("y", c.h / 2)
 
-        c.svg.on("pointermove", event => {
+            .attr("text-anchor", "middle")
 
-            const [px, py] = d3.pointer(
-                event,
-                c.g.node()
-            );
+            .text("No observations match this selection.");
 
-            const r = tree.find(px, py, 9);
-
-            if (
-                !r ||
-                px < 0 ||
-                py < 0 ||
-                px > c.w ||
-                py > c.h
-            ) {
-                tip.hidden = true;
-                return;
-            }
-
-           tip.textContent =
-                `${r.cell_line}\n` +
-                `${cellDescriptions[r.cell_line]}\n` +
-                `Field: ${r.field_id.split("/").at(-1)}\n` +
-                `Track: ${r.track_id}\n` +
-                `Frame: ${r.frame_t}\n` +
-                `X: ${r.position_x_t.toFixed(2)}\n` +
-                `Y: ${r.position_y_t.toFixed(2)}\n` +
-                `Division: ${r.IS_DIVISION}`;
-
-            tip.hidden = false;
-
-            tip.style.left = Math.min(
-                event.clientX + 12,
-                innerWidth - tip.offsetWidth - 8
-            ) + "px";
-
-            tip.style.top = Math.min(
-                event.clientY + 12,
-                innerHeight - tip.offsetHeight - 8
-            ) + "px";
-
-        }).on("pointerleave", () => {
-
-            tip.hidden = true;
-        });
     }
+
+    const tree = d3.quadtree()
+
+        .x(d => x(d.position_x_t))
+
+        .y(d => y(d.position_y_t))
+
+        .addAll(rows);
+
+    c.svg.on("pointermove", event => {
+
+        const [px, py] = d3.pointer(
+
+            event,
+
+            c.g.node()
+
+        );
+
+        const row = tree.find(px, py, 9);
+
+        if (
+
+            !row ||
+
+            px < 0 ||
+
+            py < 0 ||
+
+            px > c.w ||
+
+            py > c.h
+
+        ) {
+
+            hideTooltip();
+
+            return;
+
+        }
+
+        showTooltip(
+
+            event,
+
+            `${cellLabel(row.cell_line)}\n` +
+
+            `Field: ${row.field_id.split("/").at(-1)}\n` +
+
+            `Track ID: ${row.track_id ?? "Unknown"}\n` +
+
+            `Frame: ${row.frame_t}\n` +
+
+            `X position: ${decimal(row.position_x_t)}\n` +
+
+            `Y position: ${decimal(row.position_y_t)}\n` +
+
+            `Division: ${row.IS_DIVISION ? "Yes" : "No"}`
+
+        );
+
+    });
+
+    c.svg.on("pointerleave", hideTooltip);
+
 }
 
 
 // =====================================================
-// PROCESS DATA
+// PROCESS AND AGGREGATE DATA
 // =====================================================
 
 function render(fields) {
@@ -489,32 +717,44 @@ function render(fields) {
     const data = fields.flatMap(f => f.rows);
 
     const tracks = [];
+
     const events = [];
 
-    for (const f of fields) {
+    const movements = [];
 
-        const groupedTracks = d3.group(
+    const valid = data.filter(validPosition);
 
-            f.rows.filter(r =>
-                r.frame_t !== null &&
-                r.track_id !== null
+    for (const field of fields) {
+
+        const grouped = d3.group(
+
+            field.rows.filter(row =>
+
+                row.track_id !== null &&
+
+                row.frame_t !== null
+
             ),
 
-            r => r.track_id
+            row => row.track_id
+
         );
 
-        for (const [id, rows] of groupedTracks) {
+        for (const [id, rows] of grouped) {
 
             const [first, last] = d3.extent(
+
                 rows,
-                r => r.frame_t
+
+                row => row.frame_t
+
             );
 
             tracks.push({
 
-                cell_line: f.line,
+                cell_line: field.line,
 
-                field_id: `${f.line}/${f.name}`,
+                field_id: field.field_id,
 
                 track_id: id,
 
@@ -522,91 +762,206 @@ function render(fields) {
 
                 last_frame: last,
 
-                observed_frames:
-                    new Set(
-                        rows.map(r => r.frame_t)
-                    ).size,
+                duration_frames: last - first + 1,
 
-                duration_frames: last - first + 1
+                observed_frames:
+
+                    new Set(rows.map(r => r.frame_t)).size
+
             });
+
+
+            // Calculate movement between consecutive frames.
+            // Duplicate observations within a track/frame
+            // are represented by their mean coordinates.
+
+            const frameGroups = d3.group(
+
+                rows.filter(validPosition),
+
+                row => row.frame_t
+
+            );
+
+            const ordered = Array.from(
+
+                frameGroups,
+
+                ([frame, observations]) => ({
+
+                    frame_t: frame,
+
+                    position_x_t: d3.mean(
+                        observations,
+                        d => d.position_x_t
+                    ),
+
+                    position_y_t: d3.mean(
+                        observations,
+                        d => d.position_y_t
+                    )
+
+                })
+
+            ).sort((a, b) => a.frame_t - b.frame_t);
+
+            for (let i = 1; i < ordered.length; i++) {
+
+                const previous = ordered[i - 1];
+
+                const current = ordered[i];
+
+                if (
+
+                    current.frame_t - previous.frame_t !== 1
+
+                ) continue;
+
+                const dx =
+
+                    current.position_x_t -
+
+                    previous.position_x_t;
+
+                const dy =
+
+                    current.position_y_t -
+
+                    previous.position_y_t;
+
+                movements.push({
+
+                    cell_line: field.line,
+
+                    field_id: field.field_id,
+
+                    track_id: id,
+
+                    frame_t: current.frame_t,
+
+                    displacement: Math.hypot(dx, dy)
+
+                });
+
+            }
+
         }
 
-        // Count unique division events
+
+        // Deduplicate annotated division events within fields.
 
         const seen = new Set();
 
-        let count = 0;
+        for (const row of field.rows) {
 
-        for (const r of f.rows) {
+            if (!row.IS_DIVISION) continue;
 
-            if (!r.IS_DIVISION) continue;
+            if (row.frame_t === null) continue;
+
+            const identity = row.cell_id ?? row.track_id;
+
+            if (identity === null) continue;
 
             const key = JSON.stringify([
 
-                r.frame_t,
+                row.frame_t,
 
-                f.hasCell &&
-                r.cell_id != null &&
-                r.cell_id !== ""
-                    ? r.cell_id
-                    : r.track_id
+                identity
+
             ]);
 
-            if (!seen.has(key)) {
+            seen.add(key);
 
-                seen.add(key);
-                count++;
-            }
         }
 
-        if (f.rows.length) {
+        events.push({
 
-            events.push({
+            cell_line: field.line,
 
-                cell_line: f.line,
+            field_id: field.field_id,
 
-                field_id: `${f.line}/${f.name}`,
+            events: seen.size
 
-                events: count
-            });
-        }
+        });
+
     }
 
 
     // =================================================
-    // DATASET SUMMARY TABLE
+    // SUMMARY TABLE
     // =================================================
 
-   const summary = lines.map(line => ({
+    const summary = lines.map(line => {
 
-    cell_line: line,
+        const fieldCount = fields.filter(
 
-    cell_type: cellDescriptions[line],
+            field => field.line === line
 
-        fields: fields.filter(
-            f => f.line === line
-        ).length,
+        ).length;
 
-        observations: data.filter(
-            r => r.cell_line === line
-        ).length,
+        const trackCount = tracks.filter(
 
-        tracks: tracks.filter(
-            r => r.cell_line === line
-        ).length,
+            track => track.cell_line === line
 
-        division_events: d3.sum(
+        ).length;
 
-            events.filter(
-                r => r.cell_line === line
-            ),
+        const divisionCount = d3.sum(
 
-            r => r.events
-        )
-    }));
+            events.filter(event => event.cell_line === line),
 
-    document.querySelector("#field-count")
-        .textContent = fields.length;
+            event => event.events
+
+        );
+
+        return {
+
+            cell_line: line,
+
+            cell_type: cellDescriptions[line],
+
+            fields: fieldCount,
+
+            observations: data.filter(
+
+                row => row.cell_line === line
+
+            ).length,
+
+            tracks: trackCount,
+
+            division_events: divisionCount,
+
+            divisions_per_field:
+
+                fieldCount
+
+                    ? divisionCount / fieldCount
+
+                    : null,
+
+            divisions_per_100_tracks:
+
+                trackCount
+
+                    ? divisionCount / trackCount * 100
+
+                    : null
+
+        };
+
+    });
+
+    setText("#field-count", fmt(fields.length));
+
+    setText("#observation-count", fmt(data.length));
+
+    setText("#track-count", fmt(tracks.length));
+
+    setText("#division-count", fmt(
+
+        d3.sum(events, d => d.events)
+
+    ));
 
     const table = d3.select("#summary");
 
@@ -615,52 +970,128 @@ function render(fields) {
     const keys = Object.keys(summary[0]);
 
     table.append("thead")
+
         .append("tr")
+
         .selectAll("th")
+
         .data(keys)
+
         .join("th")
-        .text(d => d.replaceAll("_", " "));
+
+        .text(key => key.replaceAll("_", " "));
 
     table.append("tbody")
+
         .selectAll("tr")
+
         .data(summary)
+
         .join("tr")
+
         .selectAll("td")
-        .data(d => keys.map(k => d[k]))
+
+        .data(row => keys.map(key => ({
+
+            key,
+
+            value: row[key]
+
+        })))
+
         .join("td")
-        .text(d =>
-            typeof d === "number"
-                ? d.toLocaleString()
-                : d
-        );
+
+        .text(d => {
+
+            if (d.value === null) return "N/A";
+
+            if (typeof d.value !== "number") {
+
+                return d.value;
+
+            }
+
+            return d.key.startsWith("divisions_per")
+
+                ? decimal(d.value)
+
+                : fmt(d.value);
+
+        });
+
+    const mostDivisions = d3.greatest(
+
+        summary,
+
+        d => d.division_events
+
+    );
+
+    const mostPerField = d3.greatest(
+
+        summary,
+
+        d => d.divisions_per_field
+
+    );
+
+    setText(
+
+        "#dataset-insight",
+
+        `The dataset contains ${fmt(data.length)} observations ` +
+
+        `across ${fmt(fields.length)} microscopy fields and ` +
+
+        `${fmt(tracks.length)} tracks. ` +
+
+        `${mostDivisions.cell_line} has a highest total ` +
+
+        `observed division count of ${fmt(mostDivisions.division_events)}. ` +
+
+        `${mostPerField.cell_line} has a highest average ` +
+
+        `division count per field of ` +
+
+        `${decimal(mostPerField.divisions_per_field)}. ` +
+
+        `These measurements describe different aspects ` +
+
+        `of the dataset and should not be interpreted as ` +
+
+        `direct biological growth rates.`
+
+    );
 
 
-    // Download summary CSV
+    // Download summary CSV.
 
-    const btn = document.querySelector("#download");
+    $("#download").disabled = false;
 
-    btn.disabled = false;
-
-    btn.onclick = () => {
+    $("#download").onclick = () => {
 
         const url = URL.createObjectURL(
 
             new Blob(
+
                 [d3.csvFormat(summary)],
+
                 { type: "text/csv" }
+
             )
+
         );
 
-        const a = document.createElement("a");
+        const link = document.createElement("a");
 
-        a.href = url;
-        a.download = "dataset_summary.csv";
-        a.click();
+        link.href = url;
 
-        setTimeout(
-            () => URL.revokeObjectURL(url),
-            1000
-        );
+        link.download = "dataset_summary.csv";
+
+        link.click();
+
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
     };
 
 
@@ -668,85 +1099,73 @@ function render(fields) {
     // INTERACTIVE FILTERS
     // =================================================
 
-    const valid = data.filter(r =>
-        r.position_x_t !== null &&
-        r.position_y_t !== null
+    const lineEl = $("#line-filter");
+
+    const fieldEl = $("#field-filter");
+
+    const frameEl = $("#frame-filter");
+
+    const modeEl = $("#division-mode");
+
+    const trackMap = new Map(
+
+        tracks.map(track => [trackKey(track), track])
+
     );
 
-    const lineEl =
-        document.querySelector("#line-filter");
+    const byFrame = d3.group(
 
-    const fieldEl =
-        document.querySelector("#field-filter");
+        valid.filter(row => row.frame_t !== null),
 
-    const frameEl =
-        document.querySelector("#frame-filter");
+        row => row.frame_t
 
-    const frames = d3.extent(
-
-        data.filter(r => r.frame_t !== null),
-
-        r => r.frame_t
     );
-
-    frameEl.min = frames[0] ?? 0;
-    frameEl.max = frames[1] ?? 0;
-    frameEl.value = frames[0] ?? 0;
 
     let duration = null;
 
-    const key = r => JSON.stringify([
-        r.field_id,
-        r.track_id
+    options(lineEl, [
+
+        ["all", "All cell lines"],
+
+        ...lines.map(line => [line, cellLabel(line)])
+
     ]);
 
-    const trackMap = new Map(
-        tracks.map(t => [key(t), t])
-    );
+    modeEl.value = "total";
 
-    const matches = r =>
 
-        (
+    function matches(row) {
+
+        return (
+
             lineEl.value === "all" ||
-            r.cell_line === lineEl.value
-        ) &&
 
-        (
+            row.cell_line === lineEl.value
+
+        ) && (
+
             fieldEl.value === "all" ||
-            r.field_id === fieldEl.value
+
+            row.field_id === fieldEl.value
+
         );
 
-
-    const durationMatch = r =>
-
-        !duration ||
-
-        (
-            trackMap.has(key(r)) &&
-
-            trackMap.get(key(r)).duration_frames
-                >= duration[0] &&
-
-            trackMap.get(key(r)).duration_frames
-                < duration[1]
-        );
-
-
-    function options(el, values) {
-
-        el.replaceChildren(
-
-            ...values.map(
-                ([v, l]) => new Option(l, v)
-            )
-        );
     }
 
 
-            options(lineEl, [
-            ["all", "All cell lines"],
-            ...lines.map(l => [l, cellLabel(l)])
-        ]);
+    function durationMatch(row) {
+
+        if (!duration) return true;
+
+        const track = trackMap.get(trackKey(row));
+
+        return track &&
+
+            track.duration_frames >= duration[0] &&
+
+            track.duration_frames < duration[1];
+
+    }
 
 
     function fieldsMenu() {
@@ -755,219 +1174,359 @@ function render(fields) {
 
             ["all", "All fields"],
 
-            ...fields.filter(f =>
+            ...fields.filter(field =>
 
                 lineEl.value === "all" ||
-                f.line === lineEl.value
 
-            ).map(f => [
+                field.line === lineEl.value
 
-                `${f.line}/${f.name}`,
+            ).map(field => [
 
-                `${f.line} / ${f.name}`
+                field.field_id,
+
+                `${field.line} / ${field.name}`
+
             ])
+
         ]);
+
+    }
+
+
+    function updateFrameRange(reset = false) {
+
+        const selectedFields = fields.filter(field =>
+
+            matches({
+
+                cell_line: field.line,
+
+                field_id: field.field_id
+
+            })
+
+        );
+
+        let minimum = Infinity;
+
+        let maximum = -Infinity;
+
+        for (const field of selectedFields) {
+
+            for (const row of field.rows) {
+
+                if (row.frame_t === null) continue;
+
+                minimum = Math.min(minimum, row.frame_t);
+
+                maximum = Math.max(maximum, row.frame_t);
+
+            }
+
+        }
+
+        if (!Number.isFinite(minimum)) minimum = 0;
+
+        if (!Number.isFinite(maximum)) maximum = 0;
+
+        const previous = +frameEl.value;
+
+        frameEl.min = minimum;
+
+        frameEl.max = maximum;
+
+        frameEl.value = reset
+
+            ? minimum
+
+            : Math.max(
+
+                minimum,
+
+                Math.min(maximum, previous)
+
+            );
+
     }
 
     fieldsMenu();
 
-
-    // Group positions by frame for faster filtering
-
-    const byFrame = d3.group(
-        valid,
-        r => r.frame_t
-    );
-
-
-    function positions() {
-
-        const frame = +frameEl.value;
-
-        document.querySelector("#tooltip")
-            .hidden = true;
-
-        document.querySelector("#frame-value")
-            .textContent = frame;
-
-        document.querySelector("#scatter-title")
-            .textContent =
-                `Cell Positions at Frame ${frame}`;
-
-        const selectedRows =
-
-            (byFrame.get(frame) || []).filter(r =>
-
-                matches(r) &&
-                durationMatch(r)
-            );
-
-        scatter(
-            "#scatter",
-            selectedRows,
-            false,
-            valid
-        );
-    }
-
-
-    function update() {
-
-        document.querySelector("#tooltip")
-            .hidden = true;
-
-        positions();
-
-        document.querySelector("#selection")
-            .textContent = duration
-
-                ? `Duration filter: ${
-                    Math.ceil(duration[0])
-                }–${
-                    Math.ceil(duration[1]) - 1
-                } frames (click bin again to clear)`
-
-                : "All track durations";
-
-        drawCharts();
-    }
-
-
-    // Cell-line dropdown
-
-    lineEl.onchange = () => {
-
-        fieldsMenu();
-
-        duration = null;
-
-        update();
-    };
-
-
-    // Field dropdown
-
-    fieldEl.onchange = () => {
-
-        duration = null;
-
-        update();
-    };
-
-
-    // Frame slider
-
-    frameEl.oninput = positions;
-
-
-    // Reset button
-
-    document.querySelector("#reset")
-        .onclick = () => {
-
-            lineEl.value = "all";
-
-            fieldsMenu();
-
-            frameEl.value = frames[0] ?? 0;
-
-            duration = null;
-
-            update();
-        };
-
-
-    document.querySelector("#filters")
-        .hidden = false;
-
-
-    // Failed scatter plot remains unfiltered
-
-    scatter("#failed-scatter", valid, true);
+    updateFrameRange(true);
 
 
     // =================================================
-    // LINKED DASHBOARD CHARTS
+    // SCATTER PLOT INSIGHTS
+    // =================================================
+
+    function positions() {
+
+        hideTooltip();
+
+        const frame = +frameEl.value;
+
+        setText("#frame-value", frame);
+
+        setText(
+
+            "#scatter-title",
+
+            `Cell Positions at Frame ${frame}`
+
+        );
+
+        const selected = (byFrame.get(frame) || []).filter(
+
+            row => matches(row) && durationMatch(row)
+
+        );
+
+        scatter(
+
+            "#scatter",
+
+            selected,
+
+            valid
+
+        );
+
+        if (!selected.length) {
+
+            setText(
+
+                "#scatter-insight",
+
+                "No valid cell positions match the selected " +
+
+                "frame and filters. Try another frame or reset."
+
+            );
+
+            return;
+
+        }
+
+        const counts = d3.rollups(
+
+            selected,
+
+            rows => rows.length,
+
+            row => row.cell_line
+
+        ).sort((a, b) => b[1] - a[1]);
+
+        const largest = counts[0];
+
+        const divisionFlags = selected.filter(
+
+            row => row.IS_DIVISION
+
+        ).length;
+
+        const fieldCount = new Set(
+
+            selected.map(row => row.field_id)
+
+        ).size;
+
+        setText(
+
+            "#scatter-insight",
+
+            `Frame ${frame} contains ${fmt(selected.length)} ` +
+
+            `visible cell observations from ${fieldCount} ` +
+
+            `microscopy field(s). ` +
+
+            `${largest[0]} (${cellDescriptions[largest[0]]}) ` +
+
+            `has ${fmt(largest[1])} visible observations. ` +
+
+            `${fmt(divisionFlags)} displayed observations ` +
+
+            `are marked as division-related. ` +
+
+            `These counts describe the selected frame, ` +
+
+            `not biological population growth.`
+
+        );
+
+    }
+
+
+    // =================================================
+    // DRAW LINKED CHARTS
     // =================================================
 
     function drawCharts() {
 
-        const selectedTracks =
-            tracks.filter(matches);
+        const selectedTracks = tracks.filter(matches);
 
-        const selectedEvents =
-            events.filter(matches);
+        const selectedEvents = events.filter(matches);
 
-        const filteredSummary = summary.map(d => ({
+        const activeLines = lineEl.value === "all"
 
-            ...d,
+            ? lines
 
-            division_events: d3.sum(
+            : [lineEl.value];
 
-                selectedEvents.filter(e =>
-                    e.cell_line === d.cell_line
-                ),
+        const filteredSummary = activeLines.map(line => {
 
-                e => e.events
-            )
-        }));
+            const lineEvents = selectedEvents.filter(
+
+                event => event.cell_line === line
+
+            );
+
+            const lineTracks = selectedTracks.filter(
+
+                track => track.cell_line === line
+
+            );
+
+            const total = d3.sum(
+
+                lineEvents,
+
+                event => event.events
+
+            );
+
+            return {
+
+                cell_line: line,
+
+                total,
+
+                fields: lineEvents.length,
+
+                tracks: lineTracks.length,
+
+                perField: lineEvents.length
+
+                    ? total / lineEvents.length
+
+                    : null,
+
+                perTrack: lineTracks.length
+
+                    ? total / lineTracks.length * 100
+
+                    : null
+
+            };
+
+        }).filter(row => row.fields > 0);
+
+        drawDivisions(filteredSummary);
+
+        drawHistogram(selectedTracks);
+
+        drawBoxPlot(selectedEvents);
+
+        drawMovement();
+
+    }
 
 
-        // =============================================
-        // CELL DIVISION BAR CHART
-        // =============================================
+    // =================================================
+    // DIVISION BAR CHART
+    // =================================================
 
-        let x = d3.scaleBand()
-            .domain(lines)
+    function drawDivisions(rows) {
+
+        const mode = modeEl.value;
+
+        const metric = {
+
+            total: "total",
+
+            field: "perField",
+
+            track: "perTrack"
+
+        }[mode];
+
+        const label = {
+
+            total: "Division events",
+
+            field: "Divisions per field",
+
+            track: "Divisions per 100 tracks"
+
+        }[mode];
+
+        const x = d3.scaleBand()
+
+            .domain(rows.map(d => d.cell_line))
+
             .padding(0.28);
 
-        let y = d3.scaleLinear()
+        const y = d3.scaleLinear()
+
             .domain([
+
                 0,
-                d3.max(
-                    filteredSummary,
-                    d => d.division_events
-                ) || 1
+
+                d3.max(rows, d => d[metric]) || 1
+
             ])
+
             .nice();
 
-        let c = chart(
+        const c = chart(
+
             "#bars",
+
             x,
+
             y,
+
             "Cell line",
-            "Division events"
+
+            label
+
+        );
+
+        const available = rows.filter(
+
+            row => row[metric] !== null
+
         );
 
         c.g.selectAll("rect")
-            .data(filteredSummary)
+
+            .data(available)
+
             .join("rect")
 
             .attr("x", d => x(d.cell_line))
 
-            .attr("y", d => y(d.division_events))
+            .attr("y", d => y(d[metric]))
 
             .attr("width", x.bandwidth())
 
-            .attr(
-                "height",
-                d => c.h - y(d.division_events)
-            )
+            .attr("height", d => c.h - y(d[metric]))
 
             .attr("fill", d => colors(d.cell_line))
 
-            .style("cursor", "pointer")
-
             .attr("tabindex", 0)
+
+            .style("cursor", "pointer")
 
             .on("click keydown", (event, d) => {
 
                 if (
+
                     event.type === "keydown" &&
+
                     !["Enter", " "].includes(event.key)
-                ) {
-                    return;
-                }
+
+                ) return;
 
                 event.preventDefault();
 
@@ -979,136 +1538,247 @@ function render(fields) {
 
                         : d.cell_line;
 
-                lineEl.onchange();
+                fieldsMenu();
+
+                duration = null;
+
+                updateFrameRange();
+
+                update();
+
             })
 
             .append("title")
+
             .text(d =>
-                `${cellLabel(d.cell_line)}\nDivision Events: ${d.division_events}`
+
+                `${cellLabel(d.cell_line)}\n` +
+
+                `Total divisions: ${fmt(d.total)}\n` +
+
+                `Fields: ${d.fields}\n` +
+
+                `Tracks: ${fmt(d.tracks)}\n` +
+
+                `${label}: ${decimal(d[metric])}`
+
             );
 
-        // Division count labels
-
         c.g.selectAll(".count")
-            .data(filteredSummary)
+
+            .data(available)
+
             .join("text")
 
             .attr(
+
                 "x",
+
                 d => x(d.cell_line) + x.bandwidth() / 2
+
             )
 
-            .attr(
-                "y",
-                d => y(d.division_events) - 5
-            )
+            .attr("y", d => y(d[metric]) - 7)
 
             .attr("text-anchor", "middle")
 
             .attr("font-size", 12)
 
-            .text(d => d.division_events);
+            .text(d =>
 
+                mode === "total"
 
-        // =============================================
-        // TRACK DURATION HISTOGRAM
-        // =============================================
+                    ? fmt(d[metric])
 
-        const domain = extent(
-            tracks,
-            d => d.duration_frames
+                    : decimal(d[metric])
+
+            );
+
+        const highest = d3.greatest(
+
+            available,
+
+            d => d[metric]
+
         );
 
-        const step =
-            (domain[1] - domain[0]) / 35;
+        if (!highest) {
 
-        const bins = lines.map(line => ({
+            setText(
+
+                "#division-insight",
+
+                "No division measurements are available."
+
+            );
+
+            return;
+
+        }
+
+        const total = d3.sum(rows, d => d.total);
+
+        setText(
+
+            "#division-insight",
+
+            `The selected fields contain ${fmt(total)} ` +
+
+            `observed division events. ` +
+
+            `${highest.cell_line} ` +
+
+            `(${cellDescriptions[highest.cell_line]}) ` +
+
+            `${available.length > 1 ? "has a highest" : "has a"} ` +
+
+            `${label.toLowerCase()} value of ` +
+
+            `${mode === "total" ? fmt(highest[metric]) : decimal(highest[metric])}. ` +
+
+            `The selected measurement describes the observed ` +
+
+            `dataset rather than an intrinsic biological division rate.`
+
+        );
+
+    }
+
+
+    // =================================================
+    // TRACK DURATION HISTOGRAM
+    // =================================================
+
+    function drawHistogram(selectedTracks) {
+
+        const maximum = d3.max(
+
+            tracks,
+
+            d => d.duration_frames
+
+        ) || 1;
+
+        const binWidth = Math.max(
+
+            1,
+
+            Math.ceil(maximum / 35)
+
+        );
+
+        const upper = 1 + Math.ceil(
+
+            maximum / binWidth
+
+        ) * binWidth;
+
+        const domain = [1, upper];
+
+        const thresholds = d3.range(
+
+            1 + binWidth,
+
+            upper,
+
+            binWidth
+
+        );
+
+        const bin = d3.bin()
+
+            .domain(domain)
+
+            .thresholds(thresholds);
+
+        const distributions = lines.map(line => ({
 
             line,
 
-            bins: d3.bin()
+            bins: bin(
 
-                .domain(domain)
+                selectedTracks
 
-                .thresholds(
+                    .filter(t => t.cell_line === line)
 
-                    d3.range(1, 35).map(
-                        i => domain[0] + i * step
-                    )
-                )(
+                    .map(t => t.duration_frames)
 
-                    selectedTracks
+            )
 
-                        .filter(
-                            t => t.cell_line === line
-                        )
-
-                        .map(
-                            t => t.duration_frames
-                        )
-                )
         }));
 
-        x = d3.scaleLinear()
+        const x = d3.scaleLinear()
+
             .domain(domain);
 
-        y = d3.scaleLinear()
+        const y = d3.scaleLinear()
+
             .domain([
 
                 0,
 
                 d3.max(
-                    bins,
-                    b => d3.max(
-                        b.bins,
-                        d => d.length
-                    )
+
+                    distributions,
+
+                    group => d3.max(group.bins, b => b.length)
+
                 ) || 1
+
             ])
+
             .nice();
 
-        c = chart(
+        const c = chart(
+
             "#hist",
+
             x,
+
             y,
-            "Duration (frames)",
+
+            "Track duration (frames)",
+
             "Number of tracks"
+
         );
 
+        for (const group of distributions) {
 
-        // Histogram outlines for each cell line
-
-        for (const b of bins) {
-
-            const pts = [
+            const points = [
 
                 [domain[0], 0],
 
-                ...b.bins.flatMap(d => [
+                ...group.bins.flatMap(b => [
 
-                    [d.x0, d.length],
+                    [b.x0, b.length],
 
-                    [d.x1, d.length]
+                    [b.x1, b.length]
+
                 ]),
 
                 [domain[1], 0]
+
             ];
 
             c.g.append("path")
 
-                .attr(
-                    "d",
+                .attr("d",
 
                     d3.line()
+
                         .x(d => x(d[0]))
-                        .y(d => y(d[1]))(pts)
+
+                        .y(d => y(d[1]))(points)
+
                 )
 
                 .attr("fill", "none")
 
-                .attr("stroke", colors(b.line))
+                .attr("stroke", colors(group.line))
 
                 .attr("stroke-width", 2);
+
         }
 
         legend(
@@ -1116,157 +1786,264 @@ function render(fields) {
             c.root,
 
             d3.rollup(
+
                 selectedTracks,
+
                 v => v.length,
+
                 d => d.cell_line
+
             )
+
         );
 
 
-        // Clickable histogram duration ranges
+        // Clickable duration ranges.
 
-        const hist = c;
+        distributions[0].bins.forEach((b, i) => {
 
-        for (
-            const [i, b] of bins[0].bins.entries()
-        ) {
-
-            const end =
-
-                i === bins[0].bins.length - 1
-
-                    ? b.x1 + 1
-
-                    : b.x1;
-
-            hist.g.append("rect")
+            c.g.append("rect")
 
                 .attr("x", x(b.x0))
 
-                .attr(
-                    "width",
-                    Math.max(
-                        1,
-                        x(b.x1) - x(b.x0)
-                    )
+                .attr("y", 0)
+
+                .attr("width",
+
+                    Math.max(1, x(b.x1) - x(b.x0))
+
                 )
 
-                .attr("height", hist.h)
+                .attr("height", c.h)
 
-                .attr(
+                .attr("fill",
 
-                    "fill",
-
-                    duration &&
-                    duration[0] === b.x0
+                    duration && duration[0] === b.x0
 
                         ? "#173F7A"
 
                         : "transparent"
+
                 )
 
                 .attr("fill-opacity", 0.15)
 
+                .attr("tabindex", 0)
+
                 .style("cursor", "pointer")
 
-                .on("click", () => {
+                .on("click keydown", event => {
+
+                    if (
+
+                        event.type === "keydown" &&
+
+                        !["Enter", " "].includes(event.key)
+
+                    ) return;
+
+                    event.preventDefault();
 
                     duration =
 
-                        duration &&
-                        duration[0] === b.x0
+                        duration && duration[0] === b.x0
 
                             ? null
 
-                            : [b.x0, end];
+                            : [b.x0, b.x1];
 
                     update();
+
                 })
 
                 .append("title")
 
                 .text(
 
-                    bins.map(g =>
+                    `${b.x0}-${b.x1 - 1} frames\n` +
 
-                        `${g.line}: ${
-                            g.bins[i].length
-                        } tracks`
+                    distributions.map(group =>
+
+                        `${group.line}: ` +
+
+                        `${group.bins[i].length} tracks`
 
                     ).join("\n")
+
                 );
+
+        });
+
+        if (!selectedTracks.length) {
+
+            setText(
+
+                "#duration-insight",
+
+                "No tracks match the selected fields."
+
+            );
+
+            return;
+
         }
 
+        const median = d3.median(
 
-        // =============================================
-        // DIVISION EVENTS BOX PLOT
-        // =============================================
+            selectedTracks,
 
-        x = d3.scaleBand()
-            .domain(lines)
+            d => d.duration_frames
+
+        );
+
+        const longest = d3.max(
+
+            selectedTracks,
+
+            d => d.duration_frames
+
+        );
+
+        const filteredCount = selectedTracks.filter(
+
+            durationMatch
+
+        ).length;
+
+        setText(
+
+            "#duration-insight",
+
+            `The selected fields contain ${fmt(selectedTracks.length)} ` +
+
+            `tracks with a median duration of ${decimal(median)} ` +
+
+            `frames. The longest track spans ${fmt(longest)} frames. ` +
+
+            (duration
+
+                ? `${fmt(filteredCount)} tracks match the selected ` +
+
+                  `duration range. The scatter plot shows matching ` +
+
+                  `observations at the current frame, and the ` +
+
+                  `movement chart summarizes matching tracks.`
+
+                : "Select a duration range to investigate the " +
+
+                  "spatial positions and movement of cells " +
+
+                  "with similar track lengths."
+
+            )
+
+        );
+
+    }
+
+
+    // =================================================
+    // DIVISION BOX PLOT
+    // =================================================
+
+    function drawBoxPlot(selectedEvents) {
+
+        const active = lines.filter(line =>
+
+            selectedEvents.some(d => d.cell_line === line)
+
+        );
+
+        const x = d3.scaleBand()
+
+            .domain(active)
+
             .padding(0.45);
 
-        y = d3.scaleLinear()
+        const y = d3.scaleLinear()
+
             .domain([
 
                 0,
 
-                d3.max(
-                    selectedEvents,
-                    d => d.events
-                ) || 1
+                d3.max(selectedEvents, d => d.events) || 1
+
             ])
+
             .nice();
 
-        c = chart(
+        const c = chart(
+
             "#box",
+
             x,
+
             y,
+
             "Cell line",
+
             "Division events per field"
+
         );
 
-        for (const line of lines) {
+        const statistics = [];
 
-            const a = selectedEvents
+        for (const line of active) {
 
-                .filter(d => d.cell_line === line)
+            const fieldValues = selectedEvents.filter(
+
+                d => d.cell_line === line
+
+            );
+
+            const values = fieldValues
 
                 .map(d => d.events)
 
                 .sort(d3.ascending);
 
-            if (!a.length) continue;
+            if (!values.length) continue;
 
-            const q1 =
-                d3.quantileSorted(a, 0.25);
+            const q1 = d3.quantileSorted(values, 0.25);
 
-            const med =
-                d3.quantileSorted(a, 0.5);
+            const median = d3.quantileSorted(values, 0.5);
 
-            const q3 =
-                d3.quantileSorted(a, 0.75);
+            const q3 = d3.quantileSorted(values, 0.75);
 
             const iqr = q3 - q1;
 
-            const lo = a.find(
+            const low = values.find(
+
                 v => v >= q1 - 1.5 * iqr
+
             );
 
-            const hi = a.findLast(
+            const high = values.slice().reverse().find(
+
                 v => v <= q3 + 1.5 * iqr
+
             );
+
+            statistics.push({
+
+                line,
+
+                median,
+
+                iqr,
+
+                fields: values.length
+
+            });
 
             const left = x(line);
 
-            const bw = x.bandwidth();
+            const width = x.bandwidth();
 
-            const mid = left + bw / 2;
+            const middle = left + width / 2;
 
-
-            // Helper for whiskers and median line
-
-            const seg = (x1, x2, y1, y2) =>
+            const segment = (x1, x2, y1, y2) =>
 
                 c.g.append("line")
 
@@ -1278,151 +2055,523 @@ function render(fields) {
 
                     .attr("y2", y(y2))
 
-                    .attr("stroke", "#263442");
+                    .attr("stroke", "#263442")
+
+                    .attr("stroke-width", 1.5);
 
 
-            // Whiskers
+            // Whiskers.
 
-            seg(mid, mid, lo, hi);
+            segment(middle, middle, low, high);
 
-            seg(
-                mid - bw / 4,
-                mid + bw / 4,
-                lo,
-                lo
+            segment(
+
+                middle - width / 4,
+
+                middle + width / 4,
+
+                low,
+
+                low
+
             );
 
-            seg(
-                mid - bw / 4,
-                mid + bw / 4,
-                hi,
-                hi
+            segment(
+
+                middle - width / 4,
+
+                middle + width / 4,
+
+                high,
+
+                high
+
             );
 
 
-            // Interquartile box
+            // Interquartile range.
 
             c.g.append("rect")
 
                 .attr("x", left)
 
-                .attr("width", bw)
+                .attr("width", width)
 
                 .attr("y", y(q3))
 
-                .attr(
-                    "height",
-                    Math.max(1, y(q1) - y(q3))
-                )
+                .attr("height", Math.max(1, y(q1) - y(q3)))
 
                 .attr("fill", colors(line))
 
-                .attr("fill-opacity", 0.6)
+                .attr("fill-opacity", 0.5)
 
                 .attr("stroke", "#263442")
 
                 .append("title")
 
                 .text(
-                    `Q1: ${q1}; Median: ${med}; Q3: ${q3}`
+
+                    `${cellLabel(line)}\n` +
+
+                    `Fields: ${values.length}\n` +
+
+                    `Q1: ${decimal(q1)}\n` +
+
+                    `Median: ${decimal(median)}\n` +
+
+                    `Q3: ${decimal(q3)}\n` +
+
+                    `IQR: ${decimal(iqr)}`
+
                 );
 
-
-            // Median
-
-            seg(left, left + bw, med, med);
+            segment(left, left + width, median, median);
 
 
-            // Outliers
+            // Individual microscopy field observations.
 
-            for (
-                const v of a.filter(
-                    v => v < lo || v > hi
-                )
-            ) {
+            fieldValues.forEach((field, i) => {
+
+                const offset =
+
+                    ((i % 5) - 2) * Math.min(6, width / 8);
+
+                const outlier =
+
+                    field.events < low ||
+
+                    field.events > high;
 
                 c.g.append("circle")
 
-                    .attr("cx", mid)
+                    .attr("cx", middle + offset)
 
-                    .attr("cy", y(v))
+                    .attr("cy", y(field.events))
 
-                    .attr("r", 3)
+                    .attr("r", 4)
 
-                    .attr("fill", "none")
+                    .attr("fill", outlier ? "white" : colors(line))
 
-                    .attr("stroke", "#263442");
-            }
+                    .attr("stroke", "#263442")
+
+                    .append("title")
+
+                    .text(
+
+                        `${cellLabel(line)}\n` +
+
+                        `${field.field_id}\n` +
+
+                        `Division events: ${field.events}`
+
+                    );
+
+            });
+
         }
+
+        const comparable = statistics.filter(
+
+            d => d.fields > 1
+
+        );
+
+        const widest = d3.greatest(
+
+            comparable,
+
+            d => d.iqr
+
+        );
+
+        if (!widest) {
+
+            setText(
+
+                "#box-insight",
+
+                "The current selection contains too few fields " +
+
+                "within each cell line to meaningfully compare " +
+
+                "field-to-field variability."
+
+            );
+
+            return;
+
+        }
+
+        setText(
+
+            "#box-insight",
+
+            `${widest.line} has ` +
+
+            `${comparable.length > 1 ? "a largest" : "an"} ` +
+
+            `observed interquartile range of ${decimal(widest.iqr)} ` +
+
+            `division events across its selected fields. ` +
+
+            `Its median is ${decimal(widest.median)} divisions ` +
+
+            `per field. Differences in field counts and initial ` +
+
+            `cell populations should be considered.`
+
+        );
+
     }
 
 
-    // Initial dashboard render
+    // =================================================
+    // CELL MOVEMENT CHART
+    // =================================================
+
+    function drawMovement() {
+
+        const selectedMovements = movements.filter(
+
+            row => matches(row) && durationMatch(row)
+
+        );
+
+        // Calculate median movement for each track.
+        // Compare track medians so longer tracks do not
+        // automatically receive more weight.
+
+        const grouped = d3.group(
+
+            selectedMovements,
+
+            row => row.cell_line,
+
+            row => trackKey(row)
+
+        );
+
+        const movementSummary = lines.flatMap(line => {
+
+            const trackGroups = grouped.get(line);
+
+            if (!trackGroups) return [];
+
+            const medians = Array.from(
+
+                trackGroups.values(),
+
+                rows => d3.median(
+
+                    rows,
+
+                    row => row.displacement
+
+                )
+
+            );
+
+            return [{
+
+                cell_line: line,
+
+                median: d3.median(medians),
+
+                tracks: medians.length,
+
+                steps: d3.sum(
+
+                    trackGroups.values(),
+
+                    rows => rows.length
+
+                )
+
+            }];
+
+        });
+
+        const x = d3.scaleBand()
+
+            .domain(movementSummary.map(d => d.cell_line))
+
+            .padding(0.28);
+
+        const y = d3.scaleLinear()
+
+            .domain([
+
+                0,
+
+                d3.max(movementSummary, d => d.median) || 1
+
+            ])
+
+            .nice();
+
+        const c = chart(
+
+            "#movement",
+
+            x,
+
+            y,
+
+            "Cell line",
+
+            "Median displacement (coordinate units)"
+
+        );
+
+        c.g.selectAll("rect")
+
+            .data(movementSummary)
+
+            .join("rect")
+
+            .attr("x", d => x(d.cell_line))
+
+            .attr("y", d => y(d.median))
+
+            .attr("width", x.bandwidth())
+
+            .attr("height", d => c.h - y(d.median))
+
+            .attr("fill", d => colors(d.cell_line))
+
+            .append("title")
+
+            .text(d =>
+
+                `${cellLabel(d.cell_line)}\n` +
+
+                `Median displacement: ${decimal(d.median)}\n` +
+
+                `Tracks: ${fmt(d.tracks)}\n` +
+
+                `Consecutive-frame steps: ${fmt(d.steps)}`
+
+            );
+
+        c.g.selectAll(".movement-label")
+
+            .data(movementSummary)
+
+            .join("text")
+
+            .attr(
+
+                "x",
+
+                d => x(d.cell_line) + x.bandwidth() / 2
+
+            )
+
+            .attr("y", d => y(d.median) - 7)
+
+            .attr("text-anchor", "middle")
+
+            .attr("font-size", 12)
+
+            .text(d => decimal(d.median));
+
+        const highest = d3.greatest(
+
+            movementSummary,
+
+            d => d.median
+
+        );
+
+        if (!highest) {
+
+            setText(
+
+                "#movement-insight",
+
+                "No consecutive-frame movement measurements " +
+
+                "are available for the current selection."
+
+            );
+
+            return;
+
+        }
+
+        setText(
+
+            "#movement-insight",
+
+            `${highest.cell_line} ` +
+
+            `(${cellDescriptions[highest.cell_line]}) ` +
+
+            `${movementSummary.length > 1 ? "has a largest" : "has a"} ` +
+
+            `median track-level displacement of ` +
+
+            `${decimal(highest.median)} coordinate units ` +
+
+            `between consecutive frames, based on ` +
+
+            `${fmt(highest.tracks)} tracks. ` +
+
+            `This measures observed positional change, ` +
+
+            `not physical movement speed or invasiveness.`
+
+        );
+
+    }
+
+
+    // =================================================
+    // FILTER EVENT HANDLERS
+    // =================================================
+
+    function update() {
+
+        hideTooltip();
+
+        positions();
+
+        drawCharts();
+
+        setText(
+
+            "#selection",
+
+            duration
+
+                ? `Duration filter: ${duration[0]}-` +
+
+                  `${duration[1] - 1} frames`
+
+                : "All track durations"
+
+        );
+
+    }
+
+    lineEl.onchange = () => {
+
+        fieldsMenu();
+
+        duration = null;
+
+        updateFrameRange();
+
+        update();
+
+    };
+
+    fieldEl.onchange = () => {
+
+        duration = null;
+
+        updateFrameRange();
+
+        update();
+
+    };
+
+    frameEl.oninput = positions;
+
+    modeEl.onchange = () => {
+
+        hideTooltip();
+
+        drawDivisionsForCurrentSelection();
+
+    };
+
+
+    function drawDivisionsForCurrentSelection() {
+
+        const selectedTracks = tracks.filter(matches);
+
+        const selectedEvents = events.filter(matches);
+
+        const activeLines = lineEl.value === "all"
+
+            ? lines
+
+            : [lineEl.value];
+
+        const rows = activeLines.map(line => {
+
+            const lineEvents = selectedEvents.filter(
+
+                d => d.cell_line === line
+
+            );
+
+            const lineTracks = selectedTracks.filter(
+
+                d => d.cell_line === line
+
+            );
+
+            const total = d3.sum(
+
+                lineEvents,
+
+                d => d.events
+
+            );
+
+            return {
+
+                cell_line: line,
+
+                total,
+
+                fields: lineEvents.length,
+
+                tracks: lineTracks.length,
+
+                perField: lineEvents.length
+
+                    ? total / lineEvents.length
+
+                    : null,
+
+                perTrack: lineTracks.length
+
+                    ? total / lineTracks.length * 100
+
+                    : null
+
+            };
+
+        }).filter(d => d.fields > 0);
+
+        drawDivisions(rows);
+
+    }
+
+
+    $("#reset").onclick = () => {
+
+        lineEl.value = "all";
+
+        fieldsMenu();
+
+        duration = null;
+
+        modeEl.value = "total";
+
+        updateFrameRange(true);
+
+        update();
+
+    };
+
+    $("#filters").hidden = false;
 
     update();
 
-
-    // =================================================
-    // FAILED PROTOTYPE: INDIVIDUAL TRACK DURATIONS
-    // =================================================
-
-    const top = tracks
-
-        .slice()
-
-        .sort(
-            (a, b) =>
-                b.duration_frames - a.duration_frames
-        )
-
-        .slice(0, 200);
-
-    let x = d3.scaleLinear()
-        .domain([0, top.length || 1]);
-
-    let y = d3.scaleLinear()
-        .domain([
-
-            0,
-
-            d3.max(
-                top,
-                d => d.duration_frames
-            ) || 1
-        ])
-        .nice();
-
-    let c = chart(
-
-        "#failed-tracks",
-
-        x,
-
-        y,
-
-        "Individual tracks (too many labels)",
-
-        "Duration (frames)"
-    );
-
-    c.g.selectAll("rect")
-
-        .data(top)
-
-        .join("rect")
-
-        .attr("x", (d, i) => x(i))
-
-        .attr("width", c.w / (top.length || 1))
-
-        .attr("y", d => y(d.duration_frames))
-
-        .attr(
-            "height",
-            d => c.h - y(d.duration_frames)
-        )
-
-        .attr("fill", "#377eb8");
 }
 
 
