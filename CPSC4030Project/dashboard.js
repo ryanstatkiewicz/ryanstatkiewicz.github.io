@@ -1983,4 +1983,49 @@ document.addEventListener("keydown", event => {
 // START DASHBOARD
 // =====================================================
 
+// =====================================================
+// RESPONSIVE SVG SIZING
+// =====================================================
+
+function resizeDashboard() {
+
+    hideTooltip();
+
+    document.querySelectorAll("main svg").forEach(svg => {
+
+        svg.setAttribute(
+            "preserveAspectRatio",
+            "xMidYMid meet"
+        );
+
+    });
+}
+
+let resizeTimer;
+
+window.addEventListener("resize", () => {
+
+    clearTimeout(resizeTimer);
+
+    resizeTimer = setTimeout(() => {
+
+        resizeDashboard();
+
+    }, 100);
+
+});
+
+const dashboardObserver = new MutationObserver(() => {
+
+    resizeDashboard();
+
+});
+
+dashboardObserver.observe(
+    document.querySelector("main"),
+    {
+        childList: true,
+        subtree: true
+    }
+);
 run();
