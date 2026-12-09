@@ -619,6 +619,372 @@ footer {
     }
 }
 
+/* =====================================================
+   RESPONSIVE SINGLE-SCREEN DASHBOARD
+   ===================================================== */
+
+html {
+    width: 100%;
+    min-height: 100%;
+}
+
+body {
+    margin: 0;
+    font-size: clamp(10px, 0.85vw, 13px);
+}
+
+main {
+    width: 100%;
+    max-width: none;
+    padding: 6px 10px;
+    margin: 0 auto;
+}
+
+/* Compact header */
+
+h1 {
+    font-size: clamp(18px, 1.5vw, 24px);
+    margin: 0;
+}
+
+h2 {
+    font-size: clamp(11px, 0.95vw, 15px);
+    margin: 0 0 3px;
+}
+
+h3 {
+    font-size: clamp(10px, 0.85vw, 13px);
+    margin: 2px 0;
+}
+
+p {
+    margin: 2px 0;
+    line-height: 1.25;
+}
+
+.muted {
+    font-size: clamp(9px, 0.75vw, 11px);
+}
+
+.cell-legend {
+    margin: 4px 0;
+    gap: 3px 14px;
+}
+
+.cell-legend span {
+    font-size: clamp(9px, 0.8vw, 12px);
+}
+
+/* Compact controls */
+
+.controls {
+    gap: 6px;
+    margin: 4px 0;
+}
+
+button,
+select {
+    font-size: 10px;
+    padding: 3px 6px;
+}
+
+#status {
+    font-size: 9px;
+    margin: 2px 0;
+}
+
+/* Chart panels */
+
+.panel {
+    padding: 6px;
+    border-radius: 5px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.grid > .panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.grid > .panel > .muted {
+    min-height: 0;
+}
+
+/* Density maps */
+
+.density-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.density-card {
+    min-width: 0;
+}
+
+.density-card h3 {
+    font-size: 11px;
+    margin: 1px 0;
+}
+
+.density-card p {
+    font-size: 9px;
+}
+
+.density-card svg {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+}
+
+#density-legend svg {
+    height: 22px;
+}
+
+/* Main chart containers */
+
+#division,
+#duration,
+#fields,
+#detail {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+#division > svg,
+#duration > svg,
+#fields > svg,
+#detail > svg:first-child {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+}
+
+.grid svg text {
+    font-size: 14px;
+}
+
+#detail > svg:last-child {
+    flex: 0 0 20px;
+    height: 20px;
+}
+
+#duration > div {
+    font-size: 9px !important;
+    gap: 3px !important;
+}
+
+#reset-track,
+#duration-scale-toggle {
+    margin: 2px 0;
+    align-self: flex-start;
+}
+
+/* Compact insights */
+
+.insight {
+    font-size: clamp(9px, 0.7vw, 11px);
+    line-height: 1.25;
+    padding: 4px 6px;
+    margin: 3px 0 0;
+}
+
+footer {
+    font-size: 9px;
+    margin-top: 3px;
+}
+
+/* =====================================================
+   DESKTOP: FIT DASHBOARD TO AVAILABLE SCREEN HEIGHT
+   ===================================================== */
+
+@media (min-width: 1000px) and (min-height: 550px) {
+
+    main {
+        height: 100vh;
+        height: 100dvh;
+
+        display: flex;
+        flex-direction: column;
+    }
+
+    main > header,
+    main > .cell-legend,
+    main > p,
+    main > .controls,
+    main > footer {
+        flex-shrink: 0;
+    }
+
+    /* Allocate remaining space between the two chart rows */
+
+    main > section.panel {
+        flex: 0.85;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    main > .grid {
+        flex: 1.15;
+        min-height: 0;
+    }
+
+    .density-grid {
+        flex: 1;
+        min-height: 0;
+    }
+
+    .density-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .density-card svg {
+        flex: 1;
+        min-height: 0;
+        height: 0;
+    }
+
+    #division > svg,
+    #duration > svg,
+    #fields > svg,
+    #detail > svg:first-child {
+        flex: 1;
+        height: 0;
+        min-height: 0;
+    }
+
+    #density-legend,
+    .insight {
+        flex-shrink: 0;
+    }
+}
+
+/* =====================================================
+   SHORT LAPTOP SCREENS
+   ===================================================== */
+
+@media (min-width: 1000px) and (max-height: 750px) {
+
+    main {
+        padding: 4px 8px;
+    }
+
+    h1 {
+        font-size: 18px;
+    }
+
+    h2 {
+        font-size: 12px;
+    }
+
+    .panel {
+        padding: 5px;
+    }
+
+    .cell-legend {
+        margin: 3px 0;
+    }
+
+    .controls {
+        margin: 3px 0;
+    }
+
+    .muted,
+    .insight {
+        font-size: 9px;
+    }
+
+    #density-legend svg {
+        height: 18px;
+    }
+
+    #detail > svg:last-child {
+        flex-basis: 18px;
+        height: 18px;
+    }
+
+    footer {
+        font-size: 8px;
+    }
+}
+
+/* =====================================================
+   TABLETS AND SMALL WINDOWS
+   ===================================================== */
+
+@media (max-width: 999px), (max-height: 549px) {
+
+    main {
+        height: auto;
+        display: block;
+    }
+
+    .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .density-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .density-card svg {
+        height: auto;
+        max-height: 230px;
+    }
+
+    #division > svg,
+    #duration > svg,
+    #fields > svg,
+    #detail > svg:first-child {
+        height: auto;
+        max-height: 320px;
+    }
+}
+
+/* =====================================================
+   MOBILE
+   ===================================================== */
+
+@media (max-width: 500px) {
+
+    main {
+        padding: 6px;
+    }
+
+    .grid,
+    .density-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .controls {
+        flex-wrap: wrap;
+    }
+
+    .controls label {
+        max-width: 100%;
+    }
+
+    select {
+        max-width: 100%;
+    }
+}
+
     </style>
 </head>
 

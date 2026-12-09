@@ -2028,4 +2028,5 @@ dashboardObserver.observe(
         subtree: true
     }
 );
+
 run();
