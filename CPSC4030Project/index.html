@@ -984,7 +984,56 @@ footer {
         max-width: 100%;
     }
 }
+/* PROJECT SCREENCAST */
 
+.screencast {
+    flex-shrink: 0;
+    margin-top: 6px;
+    padding: 6px 10px;
+    background: white;
+    border: 1px solid #dce2e9;
+    border-radius: 6px;
+}
+
+.screencast summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: #172536;
+}
+
+.video-container {
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 16 / 9;
+    margin: 12px auto;
+}
+
+.video-container iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    border-radius: 6px;
+}
+
+/* Allow scrolling when the video is expanded */
+
+main:has(.screencast[open]) {
+    height: auto;
+    min-height: 100vh;
+}
+
+main:has(.screencast[open]) > section.panel {
+    flex: none;
+}
+
+main:has(.screencast[open]) .density-card svg {
+    height: 180px;
+}
+
+main:has(.screencast[open]) .grid > .panel > div > svg:first-child {
+    height: 220px;
+}
     </style>
 </head>
 
@@ -1149,7 +1198,23 @@ footer {
     </div>
 
     <!-- Add your existing screencast embed here if needed. -->
+<!-- PROJECT SCREENCAST -->
 
+<details class="screencast">
+    <summary>Watch Project Screencast</summary>
+
+    <div class="video-container">
+        <iframe
+            src="https://drive.google.com/file/d/1PJdm7_Z0_cjY9exAOIrO0vZhJ0GV7G5f/view?usp=sharing"
+            title="Cell Behavior Dashboard Screencast"
+            allow="accelerometer; autoplay; clipboard-write;
+                   encrypted-media; gyroscope; picture-in-picture;
+                   web-share"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allowfullscreen>
+        </iframe>
+    </div>
+</details>
     <footer>
         CPSC 4030 · Ground Truth Microscopy Data · D3.js
     </footer>
